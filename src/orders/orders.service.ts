@@ -13,8 +13,22 @@ import { Prisma } from '../generated/prisma/client.js';
 export class OrdersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // Get customer's orders
-  async findAll(userId: string) {
+  private async getDatabaseUserId(firebaseUid: string): Promise<string> {
+    const user = await this.prisma.user.findUnique({
+      where: { firebaseUid },
+      select: { id: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException('Customer account not found');
+    }
+
+    return user.id;
+  }
+
+  async findAll(firebaseUid: string) {
+    const userId = await this.getDatabaseUserId(firebaseUid);
+
     return this.prisma.order.findMany({
       where: { userId },
       include: {
@@ -25,13 +39,11 @@ export class OrdersService {
     });
   }
 
-  // Get one order
-  async findOne(userId: string, orderId: string) {
+  async findOne(firebaseUid: string, orderId: string) {
+    const userId = await this.getDatabaseUserId(firebaseUid);
+
     const order = await this.prisma.order.findFirst({
-      where: {
-        id: orderId,
-        userId,
-      },
+      where: { id: orderId, userId },
       include: {
         items: true,
         shippingAddress: true,
@@ -46,38 +58,29 @@ export class OrdersService {
     return order;
   }
 
-  // Create order from shopping cart
   async createFromCart(
-    userId: string,
+    firebaseUid: string,
     shippingAddressId: string,
     billingAddressId?: string,
   ) {
+    const userId = await this.getDatabaseUserId(firebaseUid);
+
     return this.prisma.$transaction(async (tx) => {
       const address = await tx.address.findFirst({
-        where: {
-          id: shippingAddressId,
-          userId,
-        },
+        where: { id: shippingAddressId, userId },
       });
 
       if (!address) {
-        throw new NotFoundException(
-          'Shipping address not found',
-        );
+        throw new NotFoundException('Shipping address not found');
       }
 
       if (billingAddressId) {
         const billingAddress = await tx.address.findFirst({
-          where: {
-            id: billingAddressId,
-            userId,
-          },
+          where: { id: billingAddressId, userId },
         });
 
         if (!billingAddress) {
-          throw new NotFoundException(
-            'Billing address not found',
-          );
+          throw new NotFoundException('Billing address not found');
         }
       }
 
@@ -139,7 +142,6 @@ export class OrdersService {
         },
       });
 
-      // Reserve stock and clear the cart
       for (const item of cartItems) {
         const updated = await tx.product.updateMany({
           where: {

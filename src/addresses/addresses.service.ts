@@ -10,8 +10,22 @@ import { PrismaService } from '../prisma/prisma.service.js';
 export class AddressesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // Get all addresses belonging to a customer
-  async findAll(userId: string) {
+  private async getDatabaseUserId(firebaseUid: string): Promise<string> {
+    const user = await this.prisma.user.findUnique({
+      where: { firebaseUid },
+      select: { id: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException('Customer account not found');
+    }
+
+    return user.id;
+  }
+
+  async findAll(firebaseUid: string) {
+    const userId = await this.getDatabaseUserId(firebaseUid);
+
     return this.prisma.address.findMany({
       where: { userId },
       orderBy: [
@@ -21,13 +35,11 @@ export class AddressesService {
     });
   }
 
-  // Get one customer address
-  async findOne(userId: string, addressId: string) {
+  async findOne(firebaseUid: string, addressId: string) {
+    const userId = await this.getDatabaseUserId(firebaseUid);
+
     const address = await this.prisma.address.findFirst({
-      where: {
-        id: addressId,
-        userId,
-      },
+      where: { id: addressId, userId },
     });
 
     if (!address) {
@@ -37,9 +49,8 @@ export class AddressesService {
     return address;
   }
 
-  // Add a new address
   async create(
-    userId: string,
+    firebaseUid: string,
     data: {
       type?: 'HOME' | 'WORK' | 'OTHER';
       fullName: string;
@@ -51,6 +62,8 @@ export class AddressesService {
       isDefault?: boolean;
     },
   ) {
+    const userId = await this.getDatabaseUserId(firebaseUid);
+
     return this.prisma.$transaction(async (tx) => {
       const existingAddress = await tx.address.count({
         where: { userId },
@@ -82,9 +95,8 @@ export class AddressesService {
     });
   }
 
-  // Update an existing address
   async update(
-    userId: string,
+    firebaseUid: string,
     addressId: string,
     data: {
       type?: 'HOME' | 'WORK' | 'OTHER';
@@ -97,7 +109,9 @@ export class AddressesService {
       isDefault?: boolean;
     },
   ) {
-    await this.findOne(userId, addressId);
+    const userId = await this.getDatabaseUserId(firebaseUid);
+
+    await this.findOne(firebaseUid, addressId);
 
     return this.prisma.$transaction(async (tx) => {
       if (data.isDefault === true) {

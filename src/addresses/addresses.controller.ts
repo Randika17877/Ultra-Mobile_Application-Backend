@@ -5,35 +5,48 @@ import {
   Post,
   Patch,
   Param,
-  Query,
   Body,
   ParseUUIDPipe,
+  Req,
+  UseGuards,
 } from '@nestjs/common';
 
+import { Request } from 'express';
+import { DecodedIdToken } from 'firebase-admin/auth';
+
 import { AddressesService } from './addresses.service.js';
+import { FirebaseAuthGuard } from '../auth/firebase-auth.guard.js';
+
+interface AuthenticatedRequest extends Request {
+  user: DecodedIdToken;
+}
 
 @Controller('addresses')
+@UseGuards(FirebaseAuthGuard)
 export class AddressesController {
   constructor(
     private readonly addressesService: AddressesService,
   ) {}
 
   @Get()
-  findAll(@Query('userId', ParseUUIDPipe) userId: string) {
-    return this.addressesService.findAll(userId);
+  findAll(@Req() request: AuthenticatedRequest) {
+    return this.addressesService.findAll(request.user.uid);
   }
 
   @Get(':id')
   findOne(
-    @Query('userId', ParseUUIDPipe) userId: string,
+    @Req() request: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) addressId: string,
   ) {
-    return this.addressesService.findOne(userId, addressId);
+    return this.addressesService.findOne(
+      request.user.uid,
+      addressId,
+    );
   }
 
   @Post()
   create(
-    @Query('userId', ParseUUIDPipe) userId: string,
+    @Req() request: AuthenticatedRequest,
     @Body() body: {
       type?: 'HOME' | 'WORK' | 'OTHER';
       fullName: string;
@@ -45,12 +58,15 @@ export class AddressesController {
       isDefault?: boolean;
     },
   ) {
-    return this.addressesService.create(userId, body);
+    return this.addressesService.create(
+      request.user.uid,
+      body,
+    );
   }
 
   @Patch(':id')
   update(
-    @Query('userId', ParseUUIDPipe) userId: string,
+    @Req() request: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) addressId: string,
     @Body() body: {
       type?: 'HOME' | 'WORK' | 'OTHER';
@@ -64,7 +80,7 @@ export class AddressesController {
     },
   ) {
     return this.addressesService.update(
-      userId,
+      request.user.uid,
       addressId,
       body,
     );

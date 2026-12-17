@@ -11,8 +11,24 @@ import { PrismaService } from '../prisma/prisma.service.js';
 export class CartService {
   constructor(private readonly prisma: PrismaService) {}
 
+  // Convert Firebase UID to PostgreSQL user ID
+  private async getDatabaseUserId(firebaseUid: string): Promise<string> {
+    const user = await this.prisma.user.findUnique({
+      where: { firebaseUid },
+      select: { id: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException('Customer account not found');
+    }
+
+    return user.id;
+  }
+
   // Get customer's cart
-  async findAll(userId: string) {
+  async findAll(firebaseUid: string) {
+    const userId = await this.getDatabaseUserId(firebaseUid);
+
     return this.prisma.cartItem.findMany({
       where: { userId },
       include: {
@@ -28,10 +44,12 @@ export class CartService {
 
   // Add product to cart
   async addItem(
-    userId: string,
+    firebaseUid: string,
     productId: string,
     quantity: number,
   ) {
+    const userId = await this.getDatabaseUserId(firebaseUid);
+
     if (!Number.isInteger(quantity) || quantity < 1) {
       throw new BadRequestException('Quantity must be at least 1');
     }
@@ -69,17 +87,21 @@ export class CartService {
         quantity: { increment: quantity },
       },
       include: {
-        product: true,
+        product: {
+          include: { category: true },
+        },
       },
     });
   }
 
   // Update cart item quantity
   async updateQuantity(
-    userId: string,
+    firebaseUid: string,
     productId: string,
     quantity: number,
   ) {
+    const userId = await this.getDatabaseUserId(firebaseUid);
+
     if (!Number.isInteger(quantity) || quantity < 1) {
       throw new BadRequestException('Quantity must be at least 1');
     }
@@ -102,12 +124,18 @@ export class CartService {
     return this.prisma.cartItem.update({
       where: { id: item.id },
       data: { quantity },
-      include: { product: true },
+      include: {
+        product: {
+          include: { category: true },
+        },
+      },
     });
   }
 
   // Remove product from cart
-  async removeItem(userId: string, productId: string) {
+  async removeItem(firebaseUid: string, productId: string) {
+    const userId = await this.getDatabaseUserId(firebaseUid);
+
     const result = await this.prisma.cartItem.deleteMany({
       where: { userId, productId },
     });

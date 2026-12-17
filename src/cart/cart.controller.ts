@@ -7,34 +7,43 @@ import {
   Delete,
   Body,
   Param,
-  Query,
   ParseUUIDPipe,
-  ParseIntPipe,
+  Req,
+  UseGuards,
 } from '@nestjs/common';
 
+import { Request } from 'express';
+import { DecodedIdToken } from 'firebase-admin/auth';
+
 import { CartService } from './cart.service.js';
+import { FirebaseAuthGuard } from '../auth/firebase-auth.guard.js';
+
+interface AuthenticatedRequest extends Request {
+  user: DecodedIdToken;
+}
 
 @Controller('cart')
+@UseGuards(FirebaseAuthGuard)
 export class CartController {
   constructor(private readonly cartService: CartService) {}
 
-  // GET /api/v1/cart?userId=USER_ID
+  // GET /api/v1/cart
   @Get()
-  findAll(@Query('userId', ParseUUIDPipe) userId: string) {
-    return this.cartService.findAll(userId);
+  findAll(@Req() request: AuthenticatedRequest) {
+    return this.cartService.findAll(request.user.uid);
   }
 
   // POST /api/v1/cart
   @Post()
   addItem(
-    @Query('userId', ParseUUIDPipe) userId: string,
+    @Req() request: AuthenticatedRequest,
     @Body() body: {
       productId: string;
       quantity: number;
     },
   ) {
     return this.cartService.addItem(
-      userId,
+      request.user.uid,
       body.productId,
       body.quantity,
     );
@@ -43,12 +52,12 @@ export class CartController {
   // PATCH /api/v1/cart/:productId
   @Patch(':productId')
   updateQuantity(
-    @Query('userId', ParseUUIDPipe) userId: string,
+    @Req() request: AuthenticatedRequest,
     @Param('productId', ParseUUIDPipe) productId: string,
     @Body() body: { quantity: number },
   ) {
     return this.cartService.updateQuantity(
-      userId,
+      request.user.uid,
       productId,
       body.quantity,
     );
@@ -57,9 +66,12 @@ export class CartController {
   // DELETE /api/v1/cart/:productId
   @Delete(':productId')
   removeItem(
-    @Query('userId', ParseUUIDPipe) userId: string,
+    @Req() request: AuthenticatedRequest,
     @Param('productId', ParseUUIDPipe) productId: string,
   ) {
-    return this.cartService.removeItem(userId, productId);
+    return this.cartService.removeItem(
+      request.user.uid,
+      productId,
+    );
   }
 }

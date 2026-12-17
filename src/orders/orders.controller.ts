@@ -4,38 +4,51 @@ import {
   Get,
   Post,
   Param,
-  Query,
   Body,
   ParseUUIDPipe,
+  Req,
+  UseGuards,
 } from '@nestjs/common';
 
+import { Request } from 'express';
+import { DecodedIdToken } from 'firebase-admin/auth';
+
 import { OrdersService } from './orders.service.js';
+import { FirebaseAuthGuard } from '../auth/firebase-auth.guard.js';
+
+interface AuthenticatedRequest extends Request {
+  user: DecodedIdToken;
+}
 
 @Controller('orders')
+@UseGuards(FirebaseAuthGuard)
 export class OrdersController {
   constructor(
     private readonly ordersService: OrdersService,
   ) {}
 
-  // Get all orders for a customer
+  // Get all orders for the logged-in customer
   @Get()
-  findAll(@Query('userId', ParseUUIDPipe) userId: string) {
-    return this.ordersService.findAll(userId);
+  findAll(@Req() request: AuthenticatedRequest) {
+    return this.ordersService.findAll(request.user.uid);
   }
 
-  // Get one order
+  // Get one order belonging to the logged-in customer
   @Get(':id')
   findOne(
-    @Query('userId', ParseUUIDPipe) userId: string,
+    @Req() request: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) orderId: string,
   ) {
-    return this.ordersService.findOne(userId, orderId);
+    return this.ordersService.findOne(
+      request.user.uid,
+      orderId,
+    );
   }
 
-  // Create an order from the cart
+  // Create an order from the customer's cart
   @Post()
   create(
-    @Query('userId', ParseUUIDPipe) userId: string,
+    @Req() request: AuthenticatedRequest,
     @Body()
     body: {
       shippingAddressId: string;
@@ -43,7 +56,7 @@ export class OrdersController {
     },
   ) {
     return this.ordersService.createFromCart(
-      userId,
+      request.user.uid,
       body.shippingAddressId,
       body.billingAddressId,
     );
