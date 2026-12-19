@@ -11,6 +11,7 @@ import { AddressesModule } from './addresses/addresses.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
 
 
 
@@ -28,6 +29,7 @@ import { UsersModule } from './users/users.module.js';
     NotificationsModule,
     AuthModule,
     UsersModule,
+    PaymentsModule,
   ],
 })
 export class AppModule {}

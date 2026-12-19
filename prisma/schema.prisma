@@ -1,95 +1,212 @@
-
-import { PrismaClient, ProductStatus } from '../src/generated/prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg';
-
-const adapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL!,
-});
-
-const prisma = new PrismaClient({ adapter });
-
-async function main() {
-  const products = [
-    {
-      category: 'Smartphones',
-      title: 'Samsung Galaxy S24',
-      description: 'Samsung Galaxy S24 smartphone.',
-      price: 245000,
-      stockCount: 15,
-      image: 'https://placehold.co/600x600/png?text=Samsung+Galaxy+S24',
-    },
-    {
-      category: 'Smartphones',
-      title: 'iPhone 15',
-      description: 'Apple iPhone 15 smartphone.',
-      price: 285000,
-      stockCount: 10,
-      image: 'https://placehold.co/600x600/png?text=iPhone+15',
-    },
-    {
-      category: 'Smartphones',
-      title: 'Redmi Note 13',
-      description: 'Xiaomi Redmi Note 13 smartphone.',
-      price: 65000,
-      stockCount: 20,
-      image: 'https://placehold.co/600x600/png?text=Redmi+Note+13',
-    },
-    {
-      category: 'Laptops',
-      title: 'HP Laptop',
-      description: 'HP laptop for work and study.',
-      price: 185000,
-      stockCount: 8,
-      image: 'https://placehold.co/600x600/png?text=HP+Laptop',
-    },
-    {
-      category: 'Accessories',
-      title: 'JBL Wireless Headphones',
-      description: 'Wireless headphones with clear sound.',
-      price: 18000,
-      stockCount: 25,
-      image: 'https://placehold.co/600x600/png?text=JBL+Headphones',
-    },
-  ];
-
-  for (const item of products) {
-    const category = await prisma.category.upsert({
-      where: { name: item.category },
-      update: {},
-      create: {
-        name: item.category,
-        isActive: true,
-      },
-    });
-
-    await prisma.product.upsert({
-      where: {
-        productId: `UM-${item.title.toUpperCase().replace(/[^A-Z0-9]+/g, '-')}`,
-      },
-      update: {},
-      create: {
-        productId: `UM-${item.title.toUpperCase().replace(/[^A-Z0-9]+/g, '-')}`,
-        title: item.title,
-        description: item.description,
-        price: item.price,
-        categoryId: category.id,
-        images: [item.image],
-        stockCount: item.stockCount,
-        status: ProductStatus.ACTIVE,
-        rating: 4.5,
-        reviewCount: 10,
-      },
-    });
-  }
-
-  console.log('Ultra Mobile sample products created successfully!');
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
-main()
-  .catch((error) => {
-    console.error(error);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+enum ProductStatus {
+  ACTIVE
+  INACTIVE
+  OUT_OF_STOCK
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum AddressType {
+  HOME
+  WORK
+  OTHER
+}
+
+model User {
+  id          String   @id @default(uuid())
+  firebaseUid String   @unique
+  name        String?
+  email       String?  @unique
+  phone       String?
+  image       String?
+  role        UserRole @default(CUSTOMER)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  cartItems     CartItem[]
+  wishlistItems WishlistItem[]
+  addresses     Address[]
+  orders        Order[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  image       String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id          String        @id @default(uuid())
+  productId   String?       @unique
+  title       String
+  description String?
+  price       Decimal       @db.Decimal(12, 2)
+  categoryId  String
+  images      String[]
+  stockCount  Int           @default(0)
+  status      ProductStatus @default(ACTIVE)
+  rating      Float         @default(0)
+  reviewCount Int           @default(0)
+  attributes  Json?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  category      Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  cartItems     CartItem[]
+  wishlistItems WishlistItem[]
+  orderItems    OrderItem[]
+
+  @@index([categoryId])
+  @@index([status])
+  @@map("products")
+}
+
+model CartItem {
+  id        String   @id @default(uuid())
+  userId    String
+  productId String
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@map("cart_items")
+}
+
+model WishlistItem {
+  id        String   @id @default(uuid())
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@map("wishlist_items")
+}
+
+model Address {
+  id          String      @id @default(uuid())
+  userId      String
+  type        AddressType @default(HOME)
+  fullName    String
+  phone       String
+  addressLine String
+  city        String
+  district    String?
+  postalCode  String?
+  isDefault   Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shippingOrders Order[] @relation("ShippingAddress")
+  billingOrders  Order[] @relation("BillingAddress")
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model Order {
+  id                String        @id @default(uuid())
+  orderNumber       String        @unique
+  userId            String
+  shippingAddressId String
+  billingAddressId  String?
+  subtotal          Decimal       @db.Decimal(12, 2)
+  deliveryFee       Decimal       @default(0) @db.Decimal(12, 2)
+  total             Decimal       @db.Decimal(12, 2)
+  currency          String        @default("LKR")
+  status            OrderStatus   @default(PENDING)
+  paymentStatus     PaymentStatus @default(PENDING)
+  paymentMethod     String?
+  payherePaymentId  String?
+  notes             String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  user            User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  shippingAddress Address     @relation("ShippingAddress", fields: [shippingAddressId], references: [id], onDelete: Restrict)
+  billingAddress  Address?    @relation("BillingAddress", fields: [billingAddressId], references: [id], onDelete: SetNull)
+  items           OrderItem[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           String   @id @default(uuid())
+  orderId      String
+  productId    String?
+  productTitle String
+  productImage String?
+  quantity     Int
+  unitPrice    Decimal  @db.Decimal(12, 2)
+  subtotal     Decimal  @db.Decimal(12, 2)
+  createdAt    DateTime @default(now())
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}

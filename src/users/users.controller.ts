@@ -2,8 +2,11 @@
 import {
   Controller,
   Get,
+  Patch,
+  Body,
   Req,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 
 import { Request } from 'express';
@@ -31,5 +34,28 @@ export class UsersController {
       name: firebaseUser.name,
       picture: firebaseUser.picture,
     });
+  }
+
+  @Patch('me')
+  async updateProfile(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: { name: string; phone: string },
+  ) {
+    if (
+      !body?.name?.trim() ||
+      !body?.phone?.trim()
+    ) {
+      throw new BadRequestException(
+        'Name and phone are required',
+      );
+    }
+
+    return this.usersService.updateProfile(
+      request.user,
+      {
+        name: body.name.trim(),
+        phone: body.phone.trim(),
+      },
+    );
   }
 }

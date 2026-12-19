@@ -45,10 +45,17 @@ export class OrdersService {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, userId },
       include: {
-        items: true,
-        shippingAddress: true,
-        billingAddress: true,
-      },
+  items: true,
+  shippingAddress: true,
+  billingAddress: true,
+  user: {
+    select: {
+      name: true,
+      email: true,
+      phone: true,
+    },
+  },
+},
     });
 
     if (!order) {
@@ -140,29 +147,6 @@ export class OrdersService {
           items: true,
           shippingAddress: true,
         },
-      });
-
-      for (const item of cartItems) {
-        const updated = await tx.product.updateMany({
-          where: {
-            id: item.productId,
-            stockCount: { gte: item.quantity },
-            status: 'ACTIVE',
-          },
-          data: {
-            stockCount: { decrement: item.quantity },
-          },
-        });
-
-        if (updated.count !== 1) {
-          throw new BadRequestException(
-            `Insufficient stock for ${item.product.title}`,
-          );
-        }
-      }
-
-      await tx.cartItem.deleteMany({
-        where: { userId },
       });
 
       return order;

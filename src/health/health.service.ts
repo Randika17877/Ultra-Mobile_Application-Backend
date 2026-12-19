@@ -7,9 +7,9 @@ export class HealthService {
   getHealth() {
     return {
       success: true,
-      message: 'Ultra Mobile Backend is running!',
+      message: 'M-Commerce Backend is running!',
       data: {
-        service: 'Ultra Mobile API',
+        service: 'M-Commerce API',
         status: 'UP',
         environment: process.env.NODE_ENV || 'development',
         timestamp: new Date().toISOString(),
